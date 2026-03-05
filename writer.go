@@ -77,8 +77,9 @@ func processUpdates(updates []Update, dirtyDir, targetPane string, stats *Stats,
 		}
 
 		if len(senderCounts) == 1 && lastFrom != nil {
-			// All from same sender
-			msg := formatBatchMessage(len(accepted), lastFrom, dirtyDir)
+			// All from same sender — use last message's chat ID
+			chatID := accepted[len(accepted)-1].Message.Chat.ID
+			msg := formatBatchMessage(len(accepted), lastFrom, chatID, dirtyDir)
 			notifyClaude(targetPane, msg)
 		} else {
 			// Multiple senders
@@ -88,7 +89,7 @@ func processUpdates(updates []Update, dirtyDir, targetPane string, stats *Stats,
 	} else {
 		// Send individual notifications
 		for _, u := range accepted {
-			msg := formatTelegramMessage(u.Message.From, u.Message.Text, u.UpdateID, dirtyDir)
+			msg := formatTelegramMessage(u.Message.From, u.Message.Text, u.UpdateID, u.Message.Chat.ID, dirtyDir)
 			notifyClaude(targetPane, msg)
 		}
 	}

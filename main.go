@@ -28,6 +28,11 @@ func main() {
 		choresDir = filepath.Join("chores", "bots")
 	}
 
+	outboxDir := os.Getenv("OUTBOX_DIR")
+	if outboxDir == "" {
+		outboxDir = filepath.Join("notifications", "outbox")
+	}
+
 	allowedSenders := parseAllowedSenders(os.Getenv("ALLOWED_SENDERS"))
 
 	heartbeatInterval := 60 * time.Second
@@ -59,17 +64,18 @@ func main() {
 	stats := NewStats()
 	targetPane := detectChatPane()
 
-	// Start heartbeat goroutine
+	// Start background goroutines
 	go startHeartbeat(ctx, choresDir, heartbeatInterval, stats)
+	go startOutboxWatcher(ctx, outboxDir, token, 2*time.Second)
 
 	if len(allowedSenders) > 0 {
 		ids := make([]int64, 0, len(allowedSenders))
 		for id := range allowedSenders {
 			ids = append(ids, id)
 		}
-		log.Printf("telegram-bridge started (dirty_dir=%s, chores_dir=%s, allowed_senders=%v, target_pane=%s)", dirtyDir, choresDir, ids, targetPane)
+		log.Printf("telegram-bridge started (dirty_dir=%s, outbox_dir=%s, chores_dir=%s, allowed_senders=%v, target_pane=%s)", dirtyDir, outboxDir, choresDir, ids, targetPane)
 	} else {
-		log.Printf("telegram-bridge started (dirty_dir=%s, chores_dir=%s, allowed_senders=all, target_pane=%s)", dirtyDir, choresDir, targetPane)
+		log.Printf("telegram-bridge started (dirty_dir=%s, outbox_dir=%s, chores_dir=%s, allowed_senders=all, target_pane=%s)", dirtyDir, outboxDir, choresDir, targetPane)
 	}
 
 	poll(ctx, token, dirtyDir, offsetFile, stats, targetPane, allowedSenders)

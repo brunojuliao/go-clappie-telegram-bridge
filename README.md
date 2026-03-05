@@ -26,7 +26,8 @@ Copy `telegram-bridge.exe` to your Windows machine.
 |---------------------|----------|---------|-------------|
 | `TELEGRAM_BOT_TOKEN` | Yes | — | Bot token from BotFather |
 | `ALLOWED_SENDERS` | No | — (all allowed) | Comma-separated Telegram user IDs. Only messages from these users are processed; all others are silently ignored. |
-| `DIRTY_DIR` | No | `notifications/dirty` | Path where notification files are written |
+| `DIRTY_DIR` | No | `notifications/dirty` | Path where incoming notification files are written |
+| `OUTBOX_DIR` | No | `notifications/outbox` | Path to watch for outgoing reply files |
 | `CHORES_DIR` | No | `chores/bots` | Path where the heartbeat status file is written |
 | `TMUX_CHAT_PANE` | No | auto-detect | tmux pane target for Claude notifications (e.g. `main:0.0`) |
 | `HEARTBEAT_INTERVAL` | No | `60` | Seconds between heartbeat status file updates |
@@ -70,11 +71,32 @@ Press `Ctrl+C` for graceful shutdown. The heartbeat file will be updated to `sta
 - Returns immediately when a message arrives — effectively real-time
 - Tracks the last processed update ID in `offset.txt` to avoid duplicates across restarts
 
-### Message Processing
+### Message Processing (Incoming)
 
 - Writes each message as a `.txt` file into the dirty directory (audit trail)
-- Notifies Claude via `tmux send-keys` with the message content
+- Notifies Claude via `tmux send-keys` with the message content and chat ID
 - Messages from unauthorized senders are silently ignored
+
+### Reply Processing (Outgoing)
+
+The bridge watches `notifications/outbox/` every 2 seconds for reply files. When found:
+1. Parses the file (message body + `[meta]` block with `chat_id`)
+2. Sends the message via Telegram's `sendMessage` API
+3. Deletes the file on success
+
+Reply file format:
+
+```
+Your reply text here.
+
+---
+[meta]
+chat_id: 67890
+reply_to: 12345
+```
+
+- `chat_id` (required): which Telegram chat to send to
+- `reply_to` (optional): message ID to thread the reply to
 
 ### Batching
 
@@ -140,17 +162,17 @@ summary: Online since 12:15. 42 messages processed today.
 ┌────────────┐   long-poll    ┌───────────────┐
 │  Telegram   │◄─────────────►│ telegram-bridge│
 │  Bot API    │               │   (this app)  │
-└────────────┘               └──────┬──┬─────┘
-                                    │  │
-                    ┌───────────────┘  └───────────────┐
-                    ▼                                   ▼
-           notifications/dirty/              chores/bots/
-           telegram-<id>.txt              telegram-bridge.txt
-           (message files)                  (heartbeat)
-                    │
-                    ▼
-            tmux send-keys ──► Claude pane
-            [go-clappie] Telegram → ...
+└────────────┘               └──┬──┬──┬───────┘
+                                │  │  │
+              ┌─────────────────┘  │  └─────────────────┐
+              ▼                    ▼                     ▼
+     notifications/dirty/   chores/bots/       notifications/outbox/
+     telegram-<id>.txt    telegram-bridge.txt   reply-<ts>.txt
+     (incoming messages)    (heartbeat)         (outgoing replies)
+              │                                        ▲
+              ▼                                        │
+      tmux send-keys ──► Claude pane ──► writes reply files
+      [go-clappie] Telegram [chat:123] → ...
 ```
 
 ## Go-Clappie Integration
@@ -158,6 +180,21 @@ summary: Online since 12:15. 42 messages processed today.
 - The notification processor picks up files from `notifications/dirty/`, curates them, and moves the results to `notifications/clean/` for display in the notifications view.
 - The heartbeat file appears in the go-clappie heartbeat/chores display.
 - Claude receives real-time notifications via tmux send-keys and can read the full messages from the dirty directory.
+- Claude replies by writing files to `notifications/outbox/`, which the bridge sends via Telegram.
+
+### Claude Skill
+
+A skill template is included at `skill/SKILL.md`. Copy it to your go-clappie project so Claude knows how to handle Telegram messages:
+
+```bash
+mkdir -p .claude/skills/telegram-bot
+cp /path/to/telegram-bridge/skill/SKILL.md .claude/skills/telegram-bot/SKILL.md
+```
+
+The skill tells Claude to:
+- Respond to `[go-clappie] Telegram` notifications by writing outbox files
+- Use the `chat_id` from the notification to address replies
+- Keep messages short, plain text, and conversational
 
 ### Running with Claude via .bashrc
 

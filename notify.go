@@ -31,7 +31,7 @@ func notifyClaude(targetPane, message string) {
 }
 
 // formatTelegramMessage builds the [go-clappie] message string for a single message.
-func formatTelegramMessage(from *User, text string, updateID int, dirtyDir string) string {
+func formatTelegramMessage(from *User, text string, updateID int, chatID int64, dirtyDir string) string {
 	name := displayName(from)
 	username := ""
 	if from != nil && from.Username != "" {
@@ -48,13 +48,13 @@ func formatTelegramMessage(from *User, text string, updateID int, dirtyDir strin
 		text = text[:maxLen] + fmt.Sprintf("... (truncated, see %s/telegram-%d.txt)", dirtyDir, updateID)
 	}
 
-	return fmt.Sprintf("[go-clappie] Telegram → %s%s: %s", name, username, text)
+	return fmt.Sprintf("[go-clappie] Telegram [chat:%d] → %s%s: %s", chatID, name, username, text)
 }
 
 // formatBatchMessage builds a consolidated [go-clappie] message for multiple messages.
-func formatBatchMessage(count int, from *User, dirtyDir string) string {
+func formatBatchMessage(count int, from *User, chatID int64, dirtyDir string) string {
 	name := displayName(from)
-	return fmt.Sprintf("[go-clappie] Telegram → %d new messages from %s (see %s/)", count, name, dirtyDir)
+	return fmt.Sprintf("[go-clappie] Telegram [chat:%d] → %d new messages from %s (see %s/)", chatID, count, name, dirtyDir)
 }
 
 // detectChatPane determines the tmux target pane for Claude.
