@@ -1,6 +1,8 @@
 # telegram-bridge
 
-Lightweight Telegram-to-Go-Clappie bridge. Long-polls the Telegram Bot API, writes incoming messages as notification files, and notifies Claude via tmux send-keys.
+Companion to [go-clappie](https://github.com/brunojuliao/go-clappie) — the personal assistant framework that runs inside tmux with Claude Code.
+
+This bridge connects Telegram to go-clappie's file-based ecosystem: incoming messages land in `notifications/dirty/`, Claude is notified via tmux, and replies written to `notifications/outbox/` are sent back through the Telegram Bot API. Zero external dependencies, single binary, runs alongside Claude in a tmux session.
 
 ## Setup
 
@@ -184,17 +186,9 @@ summary: Online since 12:15. 42 messages processed today.
 
 ### Claude Skill
 
-A skill template is included at `skill/SKILL.md`. Copy it to your go-clappie project so Claude knows how to handle Telegram messages:
+The telegram-bot skill is bundled with [go-clappie](https://github.com/brunojuliao/go-clappie) and installed automatically by `go-clappie init`. It teaches Claude how to handle Telegram messages: respond to `[go-clappie] Telegram` notifications by writing outbox files with the correct `chat_id`, keeping messages short, plain text, and conversational.
 
-```bash
-mkdir -p .claude/skills/telegram-bot
-cp /path/to/telegram-bridge/skill/SKILL.md .claude/skills/telegram-bot/SKILL.md
-```
-
-The skill tells Claude to:
-- Respond to `[go-clappie] Telegram` notifications by writing outbox files
-- Use the `chat_id` from the notification to address replies
-- Keep messages short, plain text, and conversational
+A reference copy of the skill is also included at `skill/SKILL.md` in this repo.
 
 ### Running with Claude via .bashrc
 
