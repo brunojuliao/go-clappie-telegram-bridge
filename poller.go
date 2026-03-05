@@ -44,7 +44,7 @@ type User struct {
 	Username  string `json:"username,omitempty"`
 }
 
-func poll(ctx context.Context, token, dirtyDir, offsetFile string) {
+func poll(ctx context.Context, token, dirtyDir, offsetFile string, allowedSenders map[int64]bool) {
 	client := &http.Client{Timeout: 35 * time.Second}
 	offset := loadOffset(offsetFile)
 
@@ -71,6 +71,11 @@ func poll(ctx context.Context, token, dirtyDir, offsetFile string) {
 
 		for _, u := range updates {
 			if u.Message != nil && u.Message.Text != "" {
+				if !isSenderAllowed(u.Message.From, allowedSenders) {
+					log.Printf("Ignored message from unauthorized sender: %s (id=%d)", displayName(u.Message.From), senderID(u.Message.From))
+					offset = u.UpdateID + 1
+					continue
+				}
 				if err := writeMessage(dirtyDir, u); err != nil {
 					log.Printf("Error writing message %d: %v", u.UpdateID, err)
 				} else {
@@ -84,6 +89,23 @@ func poll(ctx context.Context, token, dirtyDir, offsetFile string) {
 			saveOffset(offsetFile, offset)
 		}
 	}
+}
+
+func isSenderAllowed(from *User, allowed map[int64]bool) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	if from == nil {
+		return false
+	}
+	return allowed[from.ID]
+}
+
+func senderID(u *User) int64 {
+	if u == nil {
+		return 0
+	}
+	return u.ID
 }
 
 func getUpdates(ctx context.Context, client *http.Client, token string, offset int) ([]Update, error) {

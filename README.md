@@ -25,6 +25,7 @@ Copy `telegram-bridge.exe` to your Windows machine.
 | Environment Variable | Required | Default | Description |
 |---------------------|----------|---------|-------------|
 | `TELEGRAM_BOT_TOKEN` | Yes | — | Bot token from BotFather |
+| `ALLOWED_SENDERS` | No | — (all allowed) | Comma-separated Telegram user IDs. Only messages from these users are processed; all others are silently ignored. |
 | `DIRTY_DIR` | No | `notifications/dirty` | Path where notification files are written |
 
 ### 4. Run
@@ -33,16 +34,22 @@ Copy `telegram-bridge.exe` to your Windows machine.
 # Set your bot token
 export TELEGRAM_BOT_TOKEN="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
 
+# Restrict to your Telegram user ID (recommended)
+export ALLOWED_SENDERS="123456789"
+
 # Run from the go-clappie project root (so DIRTY_DIR resolves correctly)
 ./telegram-bridge.exe
 ```
 
-Or with a custom dirty directory:
+Or with multiple allowed senders and a custom dirty directory:
 
 ```bash
+export ALLOWED_SENDERS="123456789,987654321"
 export DIRTY_DIR="/c/Users/you/notifications/dirty"
 ./telegram-bridge.exe
 ```
+
+To find your Telegram user ID, message [@userinfobot](https://t.me/userinfobot) on Telegram.
 
 ### 5. Stop
 

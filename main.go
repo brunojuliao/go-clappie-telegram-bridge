@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -19,6 +21,8 @@ func main() {
 	if dirtyDir == "" {
 		dirtyDir = filepath.Join("notifications", "dirty")
 	}
+
+	allowedSenders := parseAllowedSenders(os.Getenv("ALLOWED_SENDERS"))
 
 	if err := os.MkdirAll(dirtyDir, 0755); err != nil {
 		log.Fatalf("Failed to create dirty directory %s: %v", dirtyDir, err)
@@ -39,7 +43,27 @@ func main() {
 		cancel()
 	}()
 
-	log.Printf("telegram-bridge started (dirty_dir=%s)", dirtyDir)
-	poll(ctx, token, dirtyDir, offsetFile)
+	if len(allowedSenders) > 0 {
+		log.Printf("telegram-bridge started (dirty_dir=%s, allowed_senders=%v)", dirtyDir, allowedSenders)
+	} else {
+		log.Printf("telegram-bridge started (dirty_dir=%s, allowed_senders=all)", dirtyDir)
+	}
+	poll(ctx, token, dirtyDir, offsetFile, allowedSenders)
 	log.Println("telegram-bridge stopped")
+}
+
+// parseAllowedSenders parses a comma-separated list of Telegram user IDs.
+func parseAllowedSenders(raw string) map[int64]bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	allowed := make(map[int64]bool)
+	for _, s := range strings.Split(raw, ",") {
+		s = strings.TrimSpace(s)
+		if id, err := strconv.ParseInt(s, 10, 64); err == nil {
+			allowed[id] = true
+		}
+	}
+	return allowed
 }
