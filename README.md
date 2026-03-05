@@ -1,6 +1,6 @@
 # telegram-bridge
 
-Lightweight Telegram-to-Go-Clappie bridge. Long-polls the Telegram Bot API and writes incoming messages as notification files for Go-Clappie to process.
+Lightweight Telegram-to-Go-Clappie bridge. Long-polls the Telegram Bot API, writes incoming messages as notification files, and notifies Claude via tmux send-keys.
 
 ## Setup
 
@@ -27,6 +27,9 @@ Copy `telegram-bridge.exe` to your Windows machine.
 | `TELEGRAM_BOT_TOKEN` | Yes | — | Bot token from BotFather |
 | `ALLOWED_SENDERS` | No | — (all allowed) | Comma-separated Telegram user IDs. Only messages from these users are processed; all others are silently ignored. |
 | `DIRTY_DIR` | No | `notifications/dirty` | Path where notification files are written |
+| `CHORES_DIR` | No | `chores/bots` | Path where the heartbeat status file is written |
+| `TMUX_CHAT_PANE` | No | auto-detect | tmux pane target for Claude notifications (e.g. `main:0.0`) |
+| `HEARTBEAT_INTERVAL` | No | `60` | Seconds between heartbeat status file updates |
 
 ### 4. Run
 
@@ -37,15 +40,19 @@ export TELEGRAM_BOT_TOKEN="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
 # Restrict to your Telegram user ID (recommended)
 export ALLOWED_SENDERS="123456789"
 
-# Run from the go-clappie project root (so DIRTY_DIR resolves correctly)
+# Run from the go-clappie project root (so paths resolve correctly)
 ./telegram-bridge.exe
 ```
 
-Or with multiple allowed senders and a custom dirty directory:
+Or with all options:
 
 ```bash
+export TELEGRAM_BOT_TOKEN="..."
 export ALLOWED_SENDERS="123456789,987654321"
 export DIRTY_DIR="/c/Users/you/notifications/dirty"
+export CHORES_DIR="/c/Users/you/chores/bots"
+export TMUX_CHAT_PANE="main:0.0"
+export HEARTBEAT_INTERVAL="30"
 ./telegram-bridge.exe
 ```
 
@@ -53,15 +60,42 @@ To find your Telegram user ID, message [@userinfobot](https://t.me/userinfobot) 
 
 ### 5. Stop
 
-Press `Ctrl+C` for graceful shutdown.
+Press `Ctrl+C` for graceful shutdown. The heartbeat file will be updated to `status: offline`.
 
 ## How It Works
 
+### Polling
+
 - Uses Telegram's [long-polling](https://core.telegram.org/bots/api#getupdates) (`getUpdates` with 30s timeout)
 - Returns immediately when a message arrives — effectively real-time
-- Writes each message as a `.txt` file into the dirty directory
 - Tracks the last processed update ID in `offset.txt` to avoid duplicates across restarts
-- Zero external dependencies — Go standard library only
+
+### Message Processing
+
+- Writes each message as a `.txt` file into the dirty directory (audit trail)
+- Notifies Claude via `tmux send-keys` with the message content
+- Messages from unauthorized senders are silently ignored
+
+### Batching
+
+When 3 or more messages arrive in a single poll cycle:
+- **Same sender**: consolidated notification like `[go-clappie] Telegram → 5 new messages from John (see notifications/dirty/)`
+- **Multiple senders**: consolidated notification like `[go-clappie] Telegram → 5 new messages (see notifications/dirty/)`
+
+For 1-2 messages, each gets an individual notification.
+
+### Heartbeat
+
+Periodically writes a status file to `chores/bots/telegram-bridge.txt` with:
+- Connection status (`online`/`offline`)
+- Uptime, poll offset, messages processed today
+- Connected chat IDs
+
+On graceful shutdown (`Ctrl+C`), the heartbeat is updated to `status: offline`.
+
+### Claude Pane Auto-Detection
+
+The bridge auto-detects which tmux pane Claude is running in by scanning `tmux list-panes` for processes named `claude` or `node`. Override with `TMUX_CHAT_PANE` if auto-detection fails.
 
 ## Output Format
 
@@ -80,6 +114,51 @@ username: johndoe
 created: 2026-03-05 14:30
 ```
 
+## Heartbeat Format
+
+The heartbeat file `chores/bots/telegram-bridge.txt`:
+
+```
+Telegram bridge is online. Polling for messages.
+
+---
+[meta]
+title: Telegram Bridge
+status: online
+icon: plane
+last_seen: 2026-03-05 14:30
+uptime: 2h15m
+poll_offset: 12345
+messages_today: 42
+connected_chats: 67890 (John Doe)
+summary: Online since 12:15. 42 messages processed today.
+```
+
+## Architecture
+
+```
+┌────────────┐   long-poll    ┌───────────────┐
+│  Telegram   │◄─────────────►│ telegram-bridge│
+│  Bot API    │               │   (this app)  │
+└────────────┘               └──────┬──┬─────┘
+                                    │  │
+                    ┌───────────────┘  └───────────────┐
+                    ▼                                   ▼
+           notifications/dirty/              chores/bots/
+           telegram-<id>.txt              telegram-bridge.txt
+           (message files)                  (heartbeat)
+                    │
+                    ▼
+            tmux send-keys ──► Claude pane
+            [go-clappie] Telegram → ...
+```
+
 ## Go-Clappie Integration
 
-The notification processor picks up files from `notifications/dirty/`, curates them, and moves the results to `notifications/clean/` for display in the notifications view.
+- The notification processor picks up files from `notifications/dirty/`, curates them, and moves the results to `notifications/clean/` for display in the notifications view.
+- The heartbeat file appears in the go-clappie heartbeat/chores display.
+- Claude receives real-time notifications via tmux send-keys and can read the full messages from the dirty directory.
+
+## Zero Dependencies
+
+Go standard library only — no external dependencies.

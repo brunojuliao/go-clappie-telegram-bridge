@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func main() {
@@ -22,7 +23,19 @@ func main() {
 		dirtyDir = filepath.Join("notifications", "dirty")
 	}
 
+	choresDir := os.Getenv("CHORES_DIR")
+	if choresDir == "" {
+		choresDir = filepath.Join("chores", "bots")
+	}
+
 	allowedSenders := parseAllowedSenders(os.Getenv("ALLOWED_SENDERS"))
+
+	heartbeatInterval := 60 * time.Second
+	if raw := os.Getenv("HEARTBEAT_INTERVAL"); raw != "" {
+		if secs, err := strconv.Atoi(raw); err == nil && secs > 0 {
+			heartbeatInterval = time.Duration(secs) * time.Second
+		}
+	}
 
 	if err := os.MkdirAll(dirtyDir, 0755); err != nil {
 		log.Fatalf("Failed to create dirty directory %s: %v", dirtyDir, err)
@@ -43,12 +56,23 @@ func main() {
 		cancel()
 	}()
 
+	stats := NewStats()
+	targetPane := detectChatPane()
+
+	// Start heartbeat goroutine
+	go startHeartbeat(ctx, choresDir, heartbeatInterval, stats)
+
 	if len(allowedSenders) > 0 {
-		log.Printf("telegram-bridge started (dirty_dir=%s, allowed_senders=%v)", dirtyDir, allowedSenders)
+		ids := make([]int64, 0, len(allowedSenders))
+		for id := range allowedSenders {
+			ids = append(ids, id)
+		}
+		log.Printf("telegram-bridge started (dirty_dir=%s, chores_dir=%s, allowed_senders=%v, target_pane=%s)", dirtyDir, choresDir, ids, targetPane)
 	} else {
-		log.Printf("telegram-bridge started (dirty_dir=%s, allowed_senders=all)", dirtyDir)
+		log.Printf("telegram-bridge started (dirty_dir=%s, chores_dir=%s, allowed_senders=all, target_pane=%s)", dirtyDir, choresDir, targetPane)
 	}
-	poll(ctx, token, dirtyDir, offsetFile, allowedSenders)
+
+	poll(ctx, token, dirtyDir, offsetFile, stats, targetPane, allowedSenders)
 	log.Println("telegram-bridge stopped")
 }
 
