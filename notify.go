@@ -74,7 +74,7 @@ func detectChatPane() string {
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
 		lower := strings.ToLower(line)
-		if strings.Contains(lower, "claude") || strings.Contains(lower, "node") {
+		if strings.Contains(lower, "claude") || strings.Contains(lower, "node") || strings.Contains(lower, "winpty") {
 			parts := strings.SplitN(line, " ", 2)
 			if len(parts) >= 1 {
 				log.Printf("Auto-detected Claude pane: %s", parts[0])
@@ -84,7 +84,8 @@ func detectChatPane() string {
 	}
 
 	// Fallback: first pane of current session
-	if sessionOut, err := exec.Command("tmux", "display-message", "-p", "#{session_name}:0.0").Output(); err == nil {
+	// Use #S (short format) instead of #{session_name} — MSYS2 strips curly braces from arguments
+	if sessionOut, err := exec.Command("tmux", "display-message", "-p", "#S:0.0").Output(); err == nil {
 		pane := strings.TrimSpace(string(sessionOut))
 		if pane != "" {
 			log.Printf("Falling back to default pane: %s", pane)

@@ -159,6 +159,37 @@ summary: Online since 12:15. 42 messages processed today.
 - The heartbeat file appears in the go-clappie heartbeat/chores display.
 - Claude receives real-time notifications via tmux send-keys and can read the full messages from the dirty directory.
 
+### Running with Claude via .bashrc
+
+Add this to your `.bashrc` to launch Claude and telegram-bridge together in a single tmux session:
+
+```bash
+go-clappie() {
+  if [[ $# -eq 0 ]]; then
+    cd ~ && \
+    tmux new-session -d -s clappie "winpty claude" && \
+    tmux new-window -d -t clappie -n bridge "./telegram-bridge.exe" && \
+    tmux attach -t clappie:0
+  elif [[ -z "$TMUX" ]]; then
+    echo "Start go-clappie first: go-clappie"
+  else
+    command go-clappie "$@"
+  fi
+}
+```
+
+- `go-clappie` (no args) — starts a tmux session with Claude in window 0 and telegram-bridge in window 1 (background)
+- `go-clappie <cmd>` (inside tmux) — forwards to the `go-clappie` binary as usual
+- Switch to the bridge window with `Ctrl+B, n` or `Ctrl+B, 1` to check logs
+- Adjust the path to `telegram-bridge.exe` as needed (absolute path is safest)
+
+You can inline env vars in the bridge command if you prefer not to export them:
+
+```bash
+tmux new-window -d -t clappie -n bridge \
+  "TELEGRAM_BOT_TOKEN=... ALLOWED_SENDERS=... ./telegram-bridge.exe"
+```
+
 ## Zero Dependencies
 
 Go standard library only — no external dependencies.
